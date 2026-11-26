@@ -1,7 +1,7 @@
 /* 趋势检验：把趋势指标和走势放在同一根时间轴上，并统计信号的历史表现 */
 
 import {
-  adx, atr, boll, crossLevel, crossSeries, donchian, ema, forwardStats, macd, obv, rsi, sma,
+  adx, atr, boll, crossLevel, crossSeries, donchian, ema, forwardStats, macd, obv, rollingQuantile, rsi, sma,
 } from './calc.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +18,7 @@ const $symbol = $('symbol-input');
 const $suggest = $('suggest-list');
 const $periodSeg = $('period-seg');
 const $showSignals = $('show-signals');
+const $adxMode = $('adx-mode');
 
 const COLOR = {
   amber: '#ffb547',
@@ -38,6 +39,7 @@ const state = {
   meta: null,
   period: 'day',
   indicators: ['ma', 'macd'],
+  adxMode: 'relative',   // fixed | relative
   chart: null,
   loading: false,
   requestSeq: 0,
@@ -181,24 +183,43 @@ const CATALOG = {
     label: 'ADX(14)',
     kind: 'pane',
     color: COLOR.amber,
-    build(candles) {
+    build(candles, ctx = {}) {
       const { adx: adxLine, plusDI, minusDI } = adx(candles, 14);
-      const signals = crossSeries(plusDI, minusDI).map((v, i) => (v && adxLine[i] !== null && adxLine[i] > 20 ? v : 0));
-      return {
-        series: [
-          line('ADX', adxLine, COLOR.amber, {
-            markLine: {
-              silent: true,
-              symbol: 'none',
-              label: { show: false },
-              lineStyle: { color: 'rgba(134,151,173,.45)', type: 'dashed' },
-              data: [{ yAxis: 25 }],
-            },
+      const cross = crossSeries(plusDI, minusDI);
+      // 口径一：固定阈值（传统说法）
+      const signalsFixed = cross.map((v, i) => (v && adxLine[i] !== null && adxLine[i] > 20 ? v : 0));
+      // 口径二：相对基线 —— ADX 明显抬离自己近 120 根的常态中位数
+      const baseline = rollingQuantile(adxLine, 120, 0.5);
+      const signalsRelative = cross.map((v, i) =>
+        v && baseline[i] !== null && adxLine[i] > baseline[i] * 1.3 ? v : 0,
+      );
+      const relative = ctx.adxMode === 'relative';
+      const series = [
+        line('ADX', adxLine, COLOR.amber),
+        line('+DI', plusDI, COLOR.up),
+        line('-DI', minusDI, COLOR.down),
+      ];
+      if (relative) {
+        series.push(
+          line('基线（近120根中位数）', baseline, 'rgba(143,180,255,.55)', {
+            lineStyle: { width: 1, type: 'dashed', color: 'rgba(143,180,255,.55)' },
           }),
-          line('+DI', plusDI, COLOR.up),
-          line('-DI', minusDI, COLOR.down),
-        ],
-        signals,
+        );
+      } else {
+        series[0].markLine = {
+          silent: true,
+          symbol: 'none',
+          label: { show: false },
+          lineStyle: { color: 'rgba(134,151,173,.45)', type: 'dashed' },
+          data: [{ yAxis: 25 }],
+        };
+      }
+      return {
+        series,
+        signals: relative ? signalsRelative : signalsFixed,
+        signalsFixed,
+        signalsRelative,
+        baseline,
         yMin: 0,
       };
     },
@@ -328,7 +349,7 @@ function renderChart() {
   if (!candles.length) return;
   const dates = candles.map((c) => c.d);
 
-  const active = state.indicators.map((id) => ({ ...CATALOG[id], built: CATALOG[id].build(candles) }));
+  const active = state.indicators.map((id) => ({ ...CATALOG[id], built: CATALOG[id].build(candles, state) }));
   const panes = active.filter((i) => i.kind === 'pane');
 
   const top = 26;
@@ -408,8 +429,9 @@ function renderChart() {
     top: 4,
     textStyle: { color: '#8697ad', fontSize: 11, fontFamily: 'SF Mono, Consolas, monospace' },
   };
+  const modeText = state.adxMode === 'relative' ? '相对基线 ×1.3' : '固定 20';
   const paneTitles = panes.map((ind, i) => ({
-    text: `${ind.label}${ind.built.signals ? '　·　▲ 看多　▼ 看空' : ''}`,
+    text: `${ind.label}${ind.id === 'adx' ? `（${modeText}）` : ''}${ind.built.signals ? '　·　▲ 看多　▼ 看空' : ''}`,
     left: 8,
     top: grids[i + 1].top - 20,
     textStyle: { color: '#7a8ba3', fontSize: 10.5, fontFamily: 'SF Mono, Consolas, monospace' },
@@ -450,12 +472,22 @@ function renderCheck(active) {
     return;
   }
   const candles = state.candles;
-  const rows = withSignals.map((ind) => {
-    const stats = forwardStats(candles, ind.built.signals, HORIZON);
+  // ADX 同时给出两种口径的成绩，方便直接对比
+  const variants = [];
+  for (const ind of withSignals) {
+    if (ind.id === 'adx') {
+      variants.push({ name: 'ADX · 固定 20', color: COLOR.amber, signals: ind.built.signalsFixed, active: state.adxMode !== 'relative', markActive: true });
+      variants.push({ name: 'ADX · 相对基线 ×1.3', color: COLOR.mint, signals: ind.built.signalsRelative, active: state.adxMode === 'relative', markActive: true });
+    } else {
+      variants.push({ name: ind.label, color: ind.color, signals: ind.built.signals, active: true });
+    }
+  }
+  const rows = variants.map((v) => {
+    const stats = forwardStats(candles, v.signals, HORIZON);
     let last = null;
-    for (let i = ind.built.signals.length - 1; i >= 0; i -= 1) {
-      if (ind.built.signals[i]) {
-        last = { dir: ind.built.signals[i], d: candles[i].d };
+    for (let i = v.signals.length - 1; i >= 0; i -= 1) {
+      if (v.signals[i]) {
+        last = { dir: v.signals[i], d: candles[i].d };
         break;
       }
     }
@@ -466,8 +498,10 @@ function renderCheck(active) {
     else if (hit >= 0.55 && aligned > 0.005) judge = { text: '偏有效', cls: 'good' };
     else if (hit <= 0.45) judge = { text: '偏弱', cls: 'bad' };
     return {
-      name: ind.label,
-      color: ind.color,
+      name: v.name,
+      color: v.color,
+      active: v.active,
+      markActive: Boolean(v.markActive),
       count: stats.count,
       hit,
       aligned,
@@ -483,7 +517,7 @@ function renderCheck(active) {
   const body = rows
     .map(
       (r) => `<tr>
-        <td class="name"><span style="color:${r.color}">■</span> ${r.name}</td>
+        <td class="name"><span style="color:${r.color}">■</span> ${r.name}${r.markActive && r.active ? ' <span class="tag mid">当前</span>' : ''}</td>
         <td>${r.count}</td>
         <td>${r.hit === null ? '—' : (r.hit * 100).toFixed(0) + '%'}</td>
         <td>${r.aligned === null ? '—' : (r.aligned > 0 ? '+' : '') + (r.aligned * 100).toFixed(2) + '%'}</td>
@@ -540,6 +574,11 @@ function renderChips() {
     $activeChips.append(btn);
   }
   $activeBar.hidden = state.indicators.length === 0;
+  const hasAdx = state.indicators.includes('adx');
+  $adxMode.hidden = !hasAdx;
+  for (const b of $adxMode.querySelectorAll('button')) {
+    b.classList.toggle('on', b.dataset.adx === state.adxMode);
+  }
 }
 
 function addIndicator(id) {
@@ -565,6 +604,7 @@ function saveState() {
       symbol: $symbol.value.trim(),
       period: state.period,
       indicators: state.indicators,
+      adxMode: state.adxMode,
     }));
   } catch {
     /* 存不下就算了 */
@@ -581,6 +621,7 @@ function restoreState() {
     if (Array.isArray(saved.indicators)) {
       state.indicators = saved.indicators.filter((id) => CATALOG[id]);
     }
+    if (saved.adxMode === 'fixed' || saved.adxMode === 'relative') state.adxMode = saved.adxMode;
   } catch {
     /* 坏了就用默认 */
   }
@@ -685,6 +726,14 @@ function bind() {
     state.period = btn.dataset.period;
     saveState();
     if (state.candles.length) loadKline();
+  });
+  $adxMode.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-adx]');
+    if (!btn) return;
+    state.adxMode = btn.dataset.adx;
+    saveState();
+    renderChips();
+    if (state.candles.length) renderChart();
   });
   $showSignals.addEventListener('change', () => {
     state.showSignals = $showSignals.checked;

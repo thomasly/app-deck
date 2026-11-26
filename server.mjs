@@ -132,6 +132,12 @@ async function handleWatchlist(req, res, url) {
     const result = await watchStore.add(clean.value);
     return sendJSON(res, 200, { ok: true, item: result.item, duplicate: Boolean(result.duplicate), items: await watchStore.list() });
   }
+  if (req.method === 'PUT' && secid === 'order') {
+    const body = await readBody(req);
+    const result = await watchStore.reorder(body?.secids);
+    if (result.error) return sendJSON(res, 400, { ok: false, error: result.error });
+    return sendJSON(res, 200, { ok: true, items: result.items });
+  }
   if (req.method === 'DELETE' && secid) {
     const result = await watchStore.remove(secid);
     if (result.error) return sendJSON(res, 404, { ok: false, error: result.error });

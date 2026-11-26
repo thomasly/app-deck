@@ -1,5 +1,7 @@
 /* 自选看板：列表（分时缩略图 + 当日涨跌）+ 详情（分时 / 日线 / 周线 / 月线） */
 
+import { moveItem } from './order.mjs';
+
 const $ = (id) => document.getElementById(id);
 const $grid = $('grid');
 const $empty = $('empty');
@@ -116,18 +118,132 @@ function makeCard(item) {
     removeItem(item);
   });
 
+  // 卡片整体可拖：链接和删除按钮自己别抢拖拽
+  article.draggable = true;
+  link.draggable = false;
+  del.draggable = false;
+  article.addEventListener('dragstart', (e) => onDragStart(e, item, article));
+  article.addEventListener('dragover', (e) => onDragOver(e, item, article));
+  article.addEventListener('dragleave', () => article.classList.remove('drop-before', 'drop-after'));
+  article.addEventListener('drop', (e) => onDrop(e, item, article));
+  article.addEventListener('dragend', () => onDragEnd(article));
+  article.tabIndex = 0;
+  article.addEventListener('keydown', (e) => onCardKey(e, item));
+
   article.append(link, del);
   state.cards.set(item.secid, { root: article, price, chg, spark, foot, name });
   return article;
 }
 
+/* ---------------- 拖动排序 ---------------- */
+
+let dragSecid = null;
+
+function clearDropMarks() {
+  for (const card of state.cards.values()) card.root.classList.remove('drop-before', 'drop-after');
+}
+
+function onDragStart(e, item, article) {
+  if (e.target.closest('.w-del')) {
+    e.preventDefault();
+    return;
+  }
+  dragSecid = item.secid;
+  e.dataTransfer.effectAllowed = 'move';
+  try {
+    e.dataTransfer.setData('text/plain', item.secid);
+  } catch {
+    /* 有些浏览器不给设，忽略 */
+  }
+  article.classList.add('dragging');
+  $listNote.textContent = '拖到想放的位置，松手就保存';
+}
+
+function onDragOver(e, item, article) {
+  if (!dragSecid || dragSecid === item.secid) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const rect = article.getBoundingClientRect();
+  const before = e.clientX < rect.left + rect.width / 2;
+  clearDropMarks();
+  article.classList.add(before ? 'drop-before' : 'drop-after');
+}
+
+function onDrop(e, item, article) {
+  if (!dragSecid || dragSecid === item.secid) return;
+  e.preventDefault();
+  const rect = article.getBoundingClientRect();
+  const place = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+  const next = moveItem(state.items, dragSecid, item.secid, place);
+  clearDropMarks();
+  applyOrder(next);
+}
+
+function onDragEnd(article) {
+  article.classList.remove('dragging');
+  clearDropMarks();
+  dragSecid = null;
+}
+
+/** 键盘兜底：Alt + ← / → 把卡片往前挪一格 */
+function onCardKey(e, item) {
+  if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  const idx = state.items.findIndex((x) => x.secid === item.secid);
+  if (idx < 0) return;
+  if (e.key === 'ArrowLeft' && idx > 0) {
+    e.preventDefault();
+    applyOrder(moveItem(state.items, item.secid, state.items[idx - 1].secid, 'before'));
+  }
+  if (e.key === 'ArrowRight' && idx < state.items.length - 1) {
+    e.preventDefault();
+    applyOrder(moveItem(state.items, item.secid, state.items[idx + 1].secid, 'after'));
+  }
+}
+
+/** 先按新顺序重画（分时用缓存，不重新拉），再把顺序存到服务端 */
+async function applyOrder(next) {
+  const prev = state.items;
+  state.items = next;
+  renderList();
+  const missing = state.items.filter((it) => !state.quotes.has(it.secid));
+  if (missing.length) await Promise.all(missing.map((it) => loadQuote(it)));
+  try {
+    const res = await fetch('/api/watchlist/order', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secids: next.map((it) => it.secid) }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '保存顺序失败');
+    if (data.items.length !== state.items.length) {
+      state.items = data.items;
+      renderList();
+    }
+    $listNote.textContent = '顺序已保存';
+  } catch (err) {
+    state.items = prev;
+    renderList();
+    $listNote.textContent = `顺序没存上：${err.message}`;
+  }
+}
+
+function defaultNote() {
+  if (!state.items.length) return '';
+  return state.items.length > 1 ? '点卡片看分时和K线 · 拖卡片可以排序' : '点卡片看分时和K线';
+}
+
 function renderList() {
   $grid.innerHTML = '';
   state.cards.clear();
-  for (const item of state.items) $grid.append(makeCard(item));
+  for (const item of state.items) {
+    const card = makeCard(item);
+    $grid.append(card);
+    const cached = state.quotes.get(item.secid);
+    if (cached) paintQuote(state.cards.get(item.secid), cached);
+  }
   $empty.hidden = state.items.length > 0;
   $listCount.textContent = state.items.length ? `${state.items.length} 个` : '';
-  $listNote.textContent = state.items.length ? '点卡片看分时和K线' : '';
+  $listNote.textContent = defaultNote();
 }
 
 function sparkPath(points, preClose) {
@@ -225,7 +341,7 @@ async function loadWatchlist({ silent = false } = {}) {
     renderList();
     $listNote.textContent = state.items.length ? '读取中…' : '';
     await Promise.all(state.items.map((item) => loadQuote(item)));
-    if (seq === state.seq) $listNote.textContent = state.items.length ? '点卡片看分时和K线' : '';
+    if (seq === state.seq) $listNote.textContent = defaultNote();
   } catch (err) {
     $listNote.textContent = `读取失败：${err.message}`;
   }

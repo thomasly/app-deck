@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  adx, atr, boll, crossLevel, crossSeries, donchian, ema, forwardStats, macd, obv, rsi, sma,
+  adx, atr, boll, crossLevel, crossSeries, donchian, ema, forwardStats, macd, median, obv, quantile, rollingQuantile, rsi, sma,
 } from '../apps/trend-lab/js/calc.mjs';
 
 test('SMA：前 n-1 个是 null，之后是均值', () => {
@@ -103,4 +103,21 @@ test('forwardStats：信号后 20 根的平均涨跌和命中率', () => {
   // 尾部的信号因为后面不够 20 根，不计入
   signals[35] = 1;
   assert.equal(forwardStats(candles, signals, 20).count, 2);
+});
+
+test('中位数与分位数', () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 3, 2]), 2.5);
+  assert.equal(quantile([1, 2, 3, 4, 5], 0.5), 3);
+  assert.equal(quantile([1, 2, 3, 4, 5], 0), 1);
+  assert.equal(quantile([1, 2, 3, 4, 5], 1), 5);
+  assert.equal(median([]), null);
+});
+
+test('rollingQuantile：前 20 根没样本，之后是窗口内中位数', () => {
+  const values = Array.from({ length: 30 }, (_, i) => i + 1);
+  const out = rollingQuantile(values, 20, 0.5, 20);
+  assert.equal(out[18], null);
+  assert.equal(out[19], 10.5);   // 1..20 的中位数
+  assert.equal(out[29], 20.5);   // 11..30 的中位数
 });

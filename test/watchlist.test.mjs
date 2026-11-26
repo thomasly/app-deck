@@ -69,3 +69,26 @@ test('仓库：文件坏了当空的，还能继续写', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('仓库：重排顺序，没提到的接在后面，不认识的忽略', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'rb-watch-'));
+  const file = path.join(dir, 'watchlist.json');
+  try {
+    const store = makeWatchStore(file);
+    for (const [secid, code] of [['1.000300', '000300'], ['0.159915', '159915'], ['1.600519', '600519']]) {
+      await store.add(sanitizeWatchInput({ secid, code, name: code, market: 1 }).value);
+    }
+    const moved = await store.reorder(['1.600519', '1.000300', 'nope']);
+    assert.equal(moved.ok, true);
+    assert.deepEqual(moved.items.map((x) => x.secid), ['1.600519', '1.000300', '0.159915']);
+
+    // 非数组直接拒绝
+    assert.equal((await store.reorder('abc')).error, '顺序必须是数组');
+
+    // 重排结果要落盘
+    const again = await store.list();
+    assert.deepEqual(again.map((x) => x.secid), ['1.600519', '1.000300', '0.159915']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -271,3 +271,42 @@ export function forwardStats(candles, signals, horizon = 20) {
     horizon,
   };
 }
+
+/** 中位数 */
+export function median(values) {
+  const list = values.filter((v) => v !== null && v !== undefined && Number.isFinite(v)).sort((a, b) => a - b);
+  if (!list.length) return null;
+  const mid = (list.length - 1) / 2;
+  const lo = Math.floor(mid);
+  const hi = Math.ceil(mid);
+  return (list[lo] + list[hi]) / 2;
+}
+
+/** 分位数：q=0.5 就是中位数，q=0.2 取偏低的那一档 */
+export function quantile(values, q = 0.5) {
+  const list = values.filter((v) => v !== null && v !== undefined && Number.isFinite(v)).sort((a, b) => a - b);
+  if (!list.length) return null;
+  const pos = (list.length - 1) * Math.min(1, Math.max(0, q));
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return list[lo];
+  return list[lo] + (list[hi] - list[lo]) * (pos - lo);
+}
+
+/**
+ * 滚动分位数：每个位置看它前面 n 根（含自己）的分位值。
+ * 样本不足 minCount 时给 null，避免刚开始就画出不可靠的基线。
+ */
+export function rollingQuantile(values, n = 120, q = 0.5, minCount = 20) {
+  const out = new Array(values.length).fill(null);
+  for (let i = 0; i < values.length; i += 1) {
+    const window = [];
+    for (let j = Math.max(0, i - n + 1); j <= i; j += 1) {
+      const v = values[j];
+      if (v !== null && v !== undefined && Number.isFinite(v)) window.push(v);
+    }
+    if (window.length < Math.min(minCount, n)) continue;
+    out[i] = quantile(window, q);
+  }
+  return out;
+}
