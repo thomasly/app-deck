@@ -1,14 +1,40 @@
 {
   "name": "app-deck",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "自用 APP 合集站点：主页 + 各子 APP（当前含「拟合看板」）",
+  "description": "自用的金融小工具合集：核函数拟合看板、自选行情、趋势指标检验（Node + 原生前端，无构建步骤）",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test \"test/*.test.mjs\""
   },
   "engines": {
     "node": ">=20"
-  }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thomasly/app-deck.git"
+  },
+  "homepage": "https://github.com/thomasly/app-deck#readme",
+  "bugs": {
+    "url": "https://github.com/thomasly/app-deck/issues"
+  },
+  "keywords": [
+    "finance",
+    "stock",
+    "etf",
+    "kline",
+    "candlestick",
+    "echarts",
+    "technical-analysis",
+    "trend",
+    "regression",
+    "fitting",
+    "dashboard",
+    "self-hosted",
+    "vanilla-js",
+    "nodejs",
+    "no-build"
+  ]
 }

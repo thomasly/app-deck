@@ -17,7 +17,7 @@ nginx 只写了 `listen 127.0.0.1:18475`，没有写 `0.0.0.0`，所以局域网
 ## 日常操作
 
 ```powershell
-cd C:\Users\Administrator\MyWorkSpace\MyOwn\Apps\RegressionBoard
+cd app-deck
 
 powershell -ExecutionPolicy Bypass -File deploy\start.ps1    # 启动 Node + nginx
 powershell -ExecutionPolicy Bypass -File deploy\stop.ps1     # 两个都停
