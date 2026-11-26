@@ -1,0 +1,14 @@
+{
+  "name": "app-deck",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "自用 APP 合集站点：主页 + 各子 APP（当前含「拟合看板」）",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

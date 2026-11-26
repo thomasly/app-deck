@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{SITE_TITLE}}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1017'/%3E%3Crect x='8.5' y='8.5' width='15' height='15' rx='2' fill='none' stroke='%2335e0ff' stroke-width='2'/%3E%3Crect x='12' y='12' width='6' height='6' fill='%2335e0ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <main class="page">
+    <header class="site-head">
+      <span class="site-mark" aria-hidden="true"><i></i></span>
+      <div class="site-title">
+        <h1>{{SITE_TITLE}}</h1>
+        <p>{{SITE_TAGLINE}}</p>
+      </div>
+      <span class="site-count">{{APP_COUNT}} 个 APP</span>
+    </header>
+
+    <div class="section-head">
+      <h2>APP 目录</h2>
+      <span class="section-line" aria-hidden="true"></span>
+      <span class="section-note">点卡片进入</span>
+    </div>
+
+    <section class="app-list" aria-label="应用列表">
+      {{APP_CARDS}}
+    </section>
+
+    <div class="site-status">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span>本机运行 · 只监听 127.0.0.1 · 数据来自东方财富公开接口</span>
+    </div>
+
+    <footer class="site-foot">{{SITE_FOOTER}}</footer>
+  </main>
+</body>
+</html>

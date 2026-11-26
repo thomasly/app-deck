@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>自选 · 应用台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <a class="back-link" href="/">← 应用台</a>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <div>
+          <h1>自选</h1>
+          <p class="brand-sub">今天涨了多少，一眼看完</p>
+        </div>
+      </div>
+      <div class="head-actions">
+        <button class="btn primary" id="add-btn" type="button">+ 添加自选</button>
+        <button class="btn" id="refresh-btn" type="button">刷新</button>
+      </div>
+    </header>
+
+    <!-- 列表页 -->
+    <section id="view-list">
+      <div class="list-head">
+        <h2>我的自选</h2>
+        <span class="list-count" id="list-count"></span>
+        <span class="list-note" id="list-note"></span>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty" hidden>
+        <p class="empty-title">还没有自选</p>
+        <p class="empty-sub">点右上角「添加自选」，搜名称或直接输代码，比如 000300、159915、600519。</p>
+      </div>
+    </section>
+
+    <!-- 详情页 -->
+    <section id="view-detail" hidden>
+      <div class="detail-head">
+        <button class="btn ghost small back-to-list" id="back-to-list" type="button">← 自选</button>
+        <div class="detail-title">
+          <h2 id="d-name">—</h2>
+          <span class="detail-code" id="d-code"></span>
+        </div>
+        <div class="detail-quote">
+          <span class="d-price" id="d-price">—</span>
+          <span class="d-chg" id="d-chg">—</span>
+        </div>
+        <div class="seg" id="tab-seg" role="group" aria-label="图表周期">
+          <button type="button" data-tab="minute" class="on">分时</button>
+          <button type="button" data-tab="day">日线</button>
+          <button type="button" data-tab="week">周线</button>
+          <button type="button" data-tab="month">月线</button>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div id="chart" class="chart"></div>
+        <div class="chart-hint" id="chart-hint" hidden></div>
+      </div>
+      <div class="detail-meta" id="d-meta"></div>
+    </section>
+
+    <!-- 添加自选 -->
+    <dialog id="add-dialog" class="add-dialog">
+      <form method="dialog" class="add-head">
+        <h2>添加自选</h2>
+        <button class="dialog-close" value="cancel" aria-label="关闭">×</button>
+      </form>
+      <div class="add-body">
+        <input id="add-input" type="text" spellcheck="false" autocomplete="off"
+               placeholder="搜名称或输代码：沪深300 / 000300 / sh600519 / AAPL">
+        <p class="add-hint" id="add-hint">输入两个字以上开始搜索；也可以直接把大写代码贴进来。</p>
+        <div class="add-results" id="add-results"></div>
+      </div>
+    </dialog>
+  </main>
+
+  <script src="/assets/echarts.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

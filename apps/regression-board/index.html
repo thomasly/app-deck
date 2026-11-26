@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拟合看板 · 应用台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main class="shell">
+    <a class="back-link" href="/">← 应用台</a>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <div>
+          <h1>拟合看板</h1>
+          <p class="brand-sub">历史走势 + 自定义核函数拟合</p>
+        </div>
+      </div>
+
+      <form id="symbol-form" class="symbol-form" autocomplete="off">
+        <div class="field symbol-field">
+          <label for="symbol-input">标的</label>
+          <input id="symbol-input" type="text" spellcheck="false"
+                 placeholder="代码或名称：600519 / sh000001 / 沪深300">
+          <div id="suggest-list" class="suggest" hidden></div>
+        </div>
+        <button class="btn primary" type="submit" id="load-btn">取数</button>
+      </form>
+
+      <div class="controls">
+        <div class="seg" id="period-seg" role="group" aria-label="周期">
+          <button type="button" data-period="day" class="on">日线</button>
+          <button type="button" data-period="week">周线</button>
+          <button type="button" data-period="month">月线</button>
+        </div>
+        <div class="seg" id="style-seg" role="group" aria-label="显示方式">
+          <button type="button" data-mode="kline" class="on">K线</button>
+          <button type="button" data-mode="close">收盘价</button>
+        </div>
+        <label class="select-field">
+          <span>复权</span>
+          <select id="adjust-select">
+            <option value="">市场默认</option>
+            <option value="qfq">前复权</option>
+            <option value="hfq">后复权</option>
+            <option value="none">不复权</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <section class="meta-row" id="meta-row">
+      <div class="meta-main">
+        <span class="meta-name" id="meta-name">—</span>
+        <span class="meta-tag" id="meta-tag">还没取数</span>
+      </div>
+      <div class="meta-side">
+        <span class="legend-chip"><i class="dot dot-up"></i>涨</span>
+        <span class="legend-chip"><i class="dot dot-down"></i>跌</span>
+        <span class="legend-chip"><i class="dot dot-fit"></i>拟合曲线</span>
+      </div>
+    </section>
+
+    <section class="chart-card">
+      <div id="chart" class="chart"></div>
+      <div id="chart-badge" class="chart-badge" hidden></div>
+      <div id="chart-empty" class="chart-empty">先输入一个标的，点「取数」</div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>核函数</h2>
+          <span class="panel-sub" id="window-label">拟合窗口：—</span>
+        </div>
+        <div class="presets" id="presets" role="group" aria-label="常用核函数"></div>
+      </div>
+
+      <div class="formula-row">
+        <div class="field grow">
+          <label for="formula-input">函数表达式（把想拟合的曲线写成 x 的函数）</label>
+          <input id="formula-input" type="text" spellcheck="false" autocomplete="off"
+                 value="a + b*x" placeholder="例如 a + b*x + c*x^2，或 a + b*exp(-((x-mu)/s)^2)">
+        </div>
+        <button class="btn primary" id="fit-btn" type="button">拟合</button>
+        <button class="btn ghost" id="refit-btn" type="button" title="用当前系数作为初值再拟合一次">用当前值再拟合</button>
+        <button class="btn ghost" id="clear-fit-btn" type="button">清除曲线</button>
+      </div>
+      <p class="hint" id="formula-hint">x 是拟合窗口里从左到右 0→1 的位置；系数用字母，例如 a、b、c。</p>
+
+      <div class="range-row">
+        <span class="range-title">存档</span>
+        <input id="preset-name" class="preset-name" type="text" spellcheck="false"
+               placeholder="给这个核函数起个名字" aria-label="存档名称">
+        <button class="btn primary small" id="preset-save-btn" type="button">保存</button>
+        <label class="select-field">
+          <span>已存</span>
+          <select id="preset-select"><option value="">（还没有存档）</option></select>
+        </label>
+        <button class="btn ghost small" id="preset-load-btn" type="button" title="载入选中的存档，连标的、区间、系数一起恢复">载入</button>
+        <button class="btn ghost small" id="preset-delete-btn" type="button">删除</button>
+        <span class="preset-hint" id="preset-hint"></span>
+      </div>
+
+      <div class="range-row">
+        <span class="range-title">拟合区间</span>
+        <div class="quick" id="quick-range" role="group" aria-label="快捷区间">
+          <button type="button" data-span="1m">近1个月</button>
+          <button type="button" data-span="1y">近1年</button>
+          <button type="button" data-span="3y">近3年</button>
+        </div>
+        <label class="date-field">
+          <span>从</span>
+          <input id="start-date" type="date">
+        </label>
+        <label class="date-field">
+          <span>到</span>
+          <input id="end-date" type="date">
+        </label>
+        <button class="btn ghost small" id="range-reset-btn" type="button" title="回到图上看得见的那一段">用可见区间</button>
+        <button class="btn ghost small" id="range-all-btn" type="button">用全部历史</button>
+        <span class="range-hint" id="range-hint"></span>
+      </div>
+
+      <div class="range-row">
+        <span class="range-title">窗口微调</span>
+        <span class="tweak-group" role="group" aria-label="按K线根数收放窗口">
+          <button class="btn ghost small" id="shrink-start-btn" type="button" title="区间起点向后挪若干根，窗口变短">去头</button>
+          <button class="btn ghost small" id="extend-start-btn" type="button" title="区间起点向前挪若干根，窗口变长">加头</button>
+          <input id="tweak-bars" class="tiny-num" type="number" min="1" step="1" value="10" aria-label="挪动根数">
+          <span class="unit">根</span>
+          <button class="btn ghost small" id="shrink-end-btn" type="button" title="区间终点向前挪若干根，窗口变短">去尾</button>
+          <button class="btn ghost small" id="extend-end-btn" type="button" title="区间终点向后挪若干根，窗口变长">加尾</button>
+        </span>
+        <span class="divider"></span>
+        <span class="axis-title">纵轴</span>
+        <label class="num-field"><span>下限</span><input id="y-min" type="number" step="any" placeholder="自动"></label>
+        <label class="num-field"><span>上限</span><input id="y-max" type="number" step="any" placeholder="自动"></label>
+        <button class="btn ghost small" id="y-apply-btn" type="button">应用</button>
+        <button class="btn ghost small" id="y-auto-btn" type="button" title="按可见数据自动取范围">自动</button>
+        <span class="range-hint" id="tweak-hint"></span>
+      </div>
+
+      <div class="range-row">
+        <span class="range-title">画布坐标</span>
+        <span class="axis-title">横轴</span>
+        <label class="date-field"><span>起点</span><input id="x-start-date" type="date"></label>
+        <label class="date-field"><span>终点</span><input id="x-end-date" type="date"></label>
+        <button class="btn ghost small" id="x-apply-btn" type="button">应用</button>
+        <button class="btn ghost small" id="x-auto-btn" type="button" title="回到默认的最近一段">自动</button>
+        <span class="axis-hint" id="axis-hint"></span>
+      </div>
+
+      <div class="panel-body">
+        <div class="coef-area">
+          <div class="coef-head">
+            <span class="coef-title">系数</span>
+            <span class="coef-sub" id="coef-sub">留空 = 让程序自动找起点；全部填上再拟合就按你的初值收敛</span>
+          </div>
+          <div class="coefs" id="coefs">
+            <div class="coef-empty">输入带字母系数的表达式后，这里会出现可调参数。</div>
+          </div>
+        </div>
+        <aside class="stats" id="stats">
+          <div class="stats-empty">拟合完成后显示 R²、RMSE 等指标。</div>
+        </aside>
+      </div>
+
+      <details class="help">
+        <summary>写法与函数速查</summary>
+        <div class="help-body">
+          <div class="help-cols">
+            <div>
+              <h3>能用的变量与常数</h3>
+              <ul>
+                <li><code>x</code> 拟合窗口内的相对位置，最左是 0、最右是 1</li>
+                <li><code>t</code> 窗口内第几根K线（从 0 开始）</li>
+                <li><code>N</code> 窗口内的K线总数</li>
+                <li><code>pi</code> 圆周率，<code>e</code> 自然常数</li>
+              </ul>
+              <h3>运算符</h3>
+              <ul>
+                <li><code>+ - * / ^</code>，括号可以嵌套，<code>2x</code> 这种省略乘号也认</li>
+              </ul>
+            </div>
+            <div>
+              <h3>能用的函数</h3>
+              <ul>
+                <li><code>sin cos tan tanh</code></li>
+                <li><code>exp ln log log10</code></li>
+                <li><code>sqrt abs pow min max mod</code></li>
+                <li><code>floor ceil sigmoid softplus</code></li>
+              </ul>
+              <h3>其余字母</h3>
+              <p>都当作待拟合的系数。名字随意起，比如 <code>mu</code>、<code>sigma</code>、<code>k1</code>。</p>
+            </div>
+          </div>
+          <p class="help-note">拟合用的是最小二乘，以图上当前可见的一段K线为样本。点「拟合」后，曲线会自动延长到整段历史，方便看它在窗口之外的表现。</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <script src="/assets/echarts.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

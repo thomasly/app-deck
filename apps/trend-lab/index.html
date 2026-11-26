@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>趋势检验 · 应用台</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <a class="back-link" href="/">← 应用台</a>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <div>
+          <h1>趋势检验</h1>
+          <p class="brand-sub">把趋势指标和走势摆在一起，看哪个真管用</p>
+        </div>
+      </div>
+
+      <form class="symbol-form" id="symbol-form" autocomplete="off">
+        <div class="field symbol-field">
+          <label for="symbol-input">标的</label>
+          <input id="symbol-input" type="text" spellcheck="false"
+                 placeholder="代码或名称：000300 / 600519 / 沪深300">
+          <div id="suggest-list" class="suggest" hidden></div>
+        </div>
+        <button class="btn primary" id="load-btn" type="submit">取数</button>
+      </form>
+
+      <div class="seg" id="period-seg" role="group" aria-label="周期">
+        <button type="button" data-period="day" class="on">日线</button>
+        <button type="button" data-period="week">周线</button>
+        <button type="button" data-period="month">月线</button>
+      </div>
+    </header>
+
+    <section class="indicator-bar">
+      <div class="ind-row">
+        <span class="ind-label">叠加在走势上</span>
+        <div class="chips" id="overlay-chips"></div>
+      </div>
+      <div class="ind-row">
+        <span class="ind-label">下方单独一格</span>
+        <div class="chips" id="pane-chips"></div>
+      </div>
+    </section>
+
+    <section class="active-bar" id="active-bar" hidden>
+      <span class="ind-label">已添加</span>
+      <div class="chips active" id="active-chips"></div>
+      <label class="switch">
+        <input type="checkbox" id="show-signals" checked>
+        <span>在走势图上标出信号点</span>
+      </label>
+    </section>
+
+    <section class="chart-card" id="chart-card">
+      <div id="chart" class="chart"></div>
+      <div class="chart-hint" id="chart-hint">先输入一个标的，点「取数」</div>
+    </section>
+
+    <section class="check-panel">
+      <div class="check-head">
+        <h2>信号检验</h2>
+        <span class="check-note" id="check-note">信号出现后 20 根K线的表现，用来判断这个指标在这里灵不灵</span>
+      </div>
+      <div class="check-body" id="check-body">
+        <p class="check-empty">加一个会发信号的指标（均线、MACD、RSI、ADX、唐奇安、布林带、OBV），这里会列出它的历史成绩。</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/echarts.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

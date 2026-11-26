@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方向 C · 玻璃驾驶舱</title>
+<style>
+  :root{
+    --bg-0:#070d1c; --bg-1:#0b1730;
+    --text:#e9f1ff; --muted:#93a5c4; --dim:#6f81a3;
+    --line:rgba(255,255,255,.10); --line-2:rgba(255,255,255,.16);
+    --mint:#74f2cf; --blue:#8fb4ff; --amber:#ffc46b;
+    --up:#ff7a8a; --down:#5ee0b0;
+    --mono:"SF Mono","JetBrains Mono",Consolas,"Courier New",monospace;
+    --sans:-apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{background:#060b16}
+  body{margin:0;min-height:100vh;font:14px/1.5 var(--sans);color:var(--text);background:var(--bg-0);position:relative}
+  /* 背景光晕固定在视口上，滚动时不动；不用 background-attachment:fixed，长截图也不会断色 */
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(720px 420px at 12% -6%, rgba(116,242,207,.16), transparent 62%),
+      radial-gradient(760px 480px at 92% 4%, rgba(143,180,255,.20), transparent 60%),
+      linear-gradient(180deg,var(--bg-0) 0%,var(--bg-1) 52%,#060b16 100%);
+  }
+  .wrap{position:relative;z-index:1}
+  .wrap{max-width:1040px;margin:0 auto;padding:38px 24px 64px}
+
+  .top{display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);background-color:#0b1528;
+    border-radius:16px;backdrop-filter:blur(14px)}
+  .logo{width:36px;height:36px;flex:none;border-radius:11px;
+    background:linear-gradient(145deg,#7cf7d3,#49b8ff 70%,#7b7bff);
+    box-shadow:0 8px 22px rgba(73,184,255,.35);position:relative}
+  .logo::after{content:"";position:absolute;inset:10px;border-radius:4px;border:2px solid rgba(6,12,24,.72);border-bottom-color:transparent}
+  h1{margin:0;font-size:18.5px;font-weight:600;letter-spacing:.01em}
+  .sub{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+  .count{margin-left:auto;font:11px/1 var(--mono);letter-spacing:.08em;color:var(--mint);
+    border:1px solid rgba(116,242,207,.35);background:rgba(116,242,207,.10);border-radius:999px;padding:7px 12px}
+
+  .sec{display:flex;align-items:baseline;gap:10px;margin:26px 2px 12px}
+  .sec h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.16em;color:var(--dim)}
+  .sec span{font-size:11.5px;color:var(--dim);margin-left:auto}
+
+  .card{display:flex;gap:16px;align-items:flex-start;padding:20px;border:1px solid var(--line);border-radius:18px;background-color:#0b1528;
+    background-image:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.03));
+    backdrop-filter:blur(16px);text-decoration:none;color:inherit;
+    box-shadow:0 20px 48px rgba(3,8,20,.45);transition:.2s}
+  .card:hover{border-color:rgba(116,242,207,.45);transform:translateY(-2px);
+    box-shadow:0 26px 60px rgba(3,8,20,.55),0 0 0 1px rgba(116,242,207,.12)}
+  .mark{width:46px;height:46px;flex:none;display:grid;place-items:center;font-size:18px;border-radius:13px;
+    color:#08201c;font-weight:700;background:linear-gradient(150deg,#9dfadd,#63d7ff)}
+  .card h3{margin:0;font-size:16.5px;font-weight:600}
+  .card .tagline{margin:4px 0 0;font-size:13px;color:var(--muted)}
+  .card .desc{margin:9px 0 0;font-size:12.5px;line-height:1.75;color:var(--dim);max-width:64ch}
+  .tags{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}
+  .chip{font:11px/1 var(--mono);color:var(--muted);border:1px solid var(--line-2);
+    background:rgba(255,255,255,.04);border-radius:999px;padding:5px 9px}
+  .go{margin-left:auto;align-self:center;font:12px/1 var(--mono);color:var(--dim);white-space:nowrap}
+  .card:hover .go{color:var(--mint)}
+
+  .board{border:1px solid var(--line);border-radius:20px;overflow:hidden;background-color:#0a1526;
+    background-image:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.022));
+    backdrop-filter:blur(16px);box-shadow:0 24px 60px rgba(3,8,20,.5)}
+  .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .field{display:inline-flex;align-items:center;gap:8px}
+  .field label{font:10.5px/1 var(--mono);letter-spacing:.14em;color:var(--dim)}
+  .box{font:12px/1 var(--mono);color:var(--text);border:1px solid var(--line-2);border-radius:9px;
+    background:rgba(255,255,255,.05);padding:7px 10px}
+  .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:9px;overflow:hidden;background:rgba(255,255,255,.03)}
+  .seg span{font:11.5px/1 var(--sans);color:var(--muted);padding:7px 11px}
+  .seg span.on{color:#08201c;background:var(--mint);font-weight:600}
+  .btn{font:12px/1 var(--sans);color:var(--text);border:1px solid var(--line-2);border-radius:9px;
+    background:rgba(255,255,255,.05);padding:8px 12px}
+  .btn.primary{color:#08201c;background:linear-gradient(150deg,#9dfadd,#5fd8ff);border-color:transparent;font-weight:700;
+    box-shadow:0 6px 18px rgba(95,216,255,.28)}
+  .bar .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .live{display:inline-flex;align-items:center;gap:6px;font:10.5px/1 var(--mono);letter-spacing:.08em;color:var(--down)}
+  .live b{width:6px;height:6px;border-radius:50%;background:var(--down);box-shadow:0 0 10px var(--down)}
+
+  .meta{display:flex;align-items:baseline;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .meta .name{font-size:13.5px;font-weight:600}
+  .meta .code{font:11px/1 var(--mono);color:var(--dim)}
+  .meta .num{font:11px/1 var(--mono);color:var(--muted)}
+  .legend{margin-left:auto;display:flex;gap:14px;font:11px/1 var(--mono);color:var(--dim)}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+  .i-up{background:var(--up)} .i-down{background:var(--down)} .i-fit{background:var(--amber)}
+
+  .chart{padding:6px 10px 0;
+    background:linear-gradient(180deg,rgba(8,16,32,.35),rgba(8,16,32,.05))}
+  svg{display:block;width:100%;height:auto}
+  .grid{stroke:rgba(255,255,255,.07);stroke-width:1}
+  .axis{font:10px var(--mono);fill:#7f92b3}
+  .ptag{font:10px var(--mono);fill:#9ff5dd}
+
+  .panel{display:grid;grid-template-columns:1.35fr 1fr;border-top:1px solid var(--line)}
+  .cell{padding:16px 18px}
+  .cell + .cell{border-left:1px solid var(--line)}
+  .cell h4{margin:0 0 11px;font:10.5px/1 var(--mono);letter-spacing:.16em;color:var(--dim)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .formula{flex:1 1 220px;font:12.5px/1 var(--mono);color:var(--text);border:1px solid var(--line-2);
+    border-radius:9px;background:rgba(6,12,24,.5);padding:9px 10px}
+  .coefs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .coef{font:11px/1 var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:8px;
+    background:rgba(255,255,255,.04);padding:6px 9px}
+  .coef b{color:var(--mint);margin-left:6px}
+  .stats{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12px}
+  .stats dt{color:var(--dim);font:10.5px/1.6 var(--mono);letter-spacing:.08em}
+  .stats dd{margin:0;font:12px/1.6 var(--mono);text-align:right}
+  .stats dd.good{color:var(--down);font-weight:600}
+  .note{margin:10px 0 0;font-size:11.5px;color:var(--dim);line-height:1.7}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <span class="logo" aria-hidden="true"></span>
+    <div>
+      <h1>应用台</h1>
+      <p class="sub">自用的小工具都放这里，点开就用</p>
+    </div>
+    <span class="count">1 个 APP</span>
+  </header>
+
+  <div class="sec"><h2>APP 目录</h2><span>点开即用</span></div>
+  <a class="card" href="#">
+    <span class="mark">拟</span>
+    <div>
+      <h3>拟合看板</h3>
+      <p class="tagline">历史走势 + 自定义核函数拟合</p>
+      <p class="desc">取股票、指数、ETF 的历史K线，用自己写的函数拟合价格走势；可以只挑一段数据拟合，算好的核函数能存下来随时载入。</p>
+      <div class="tags"><span class="chip">K线</span><span class="chip">最小二乘</span><span class="chip">存档复用</span></div>
+    </div>
+    <span class="go">打开 →</span>
+  </a>
+
+  <div class="sec"><h2>看板预览</h2><span>子 APP 内页</span></div>
+  <section class="board">
+    <div class="bar">
+      <span class="field"><label>标的</label><span class="box">000300</span></span>
+      <span class="btn primary">取数</span>
+      <span class="seg"><span class="on">日线</span><span>周线</span><span>月线</span></span>
+      <span class="seg"><span class="on">K线</span><span>收盘价</span></span>
+      <span class="right"><span class="live"><b></b>数据在线</span><span class="box">市场默认</span></span>
+    </div>
+    <div class="meta">
+      <span class="name">沪深300</span><span class="code">000300 · 1.000300</span>
+      <span class="num">日线 · 后复权 · 5318 根 · 2005-01-04 至 2026-11-26</span>
+      <span class="legend"><span><i class="i-up"></i>涨</span><span><i class="i-down"></i>跌</span><span><i class="i-fit"></i>拟合曲线</span></span>
+    </div>
+    <div class="chart"><svg id="chart" viewBox="0 0 1000 330" role="img" aria-label="K线与拟合曲线示意"></svg></div>
+    <div class="panel">
+      <div class="cell">
+        <h4>核函数</h4>
+        <div class="row">
+          <span class="formula">a + b*x + c*x^2</span>
+          <span class="btn primary">拟合</span>
+          <span class="btn">清除</span>
+        </div>
+        <div class="coefs">
+          <span class="coef">a<b>4444.98</b></span>
+          <span class="coef">b<b>1619.93</b></span>
+          <span class="coef">c<b>-1865.33</b></span>
+        </div>
+        <p class="note">x 是拟合窗口里从左到右 0→1 的位置；系数留空就让程序自己找起点。</p>
+      </div>
+      <div class="cell">
+        <h4>拟合结果</h4>
+        <dl class="stats">
+          <dt>R²</dt><dd class="good">0.5969</dd>
+          <dt>RMSE</dt><dd>132.87</dd>
+          <dt>平均绝对误差</dt><dd>105.06</dd>
+          <dt>样本</dt><dd>250 根</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  const svg = document.getElementById('chart');
+  const W = 1000, H = 330, P = { l: 10, r: 70, t: 14, b: 28 };
+  let seed = 20261126;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const bars = [];
+  let price = 3760;
+  for (let i = 0; i < 150; i++) {
+    const o = price;
+    const trend = Math.sin(i / 24) * 9 + Math.sin(i / 7) * 3 + 1.6;
+    const c = o + trend + (rnd() - 0.5) * 30;
+    const h = Math.max(o, c) + rnd() * 14;
+    const l = Math.min(o, c) - rnd() * 14;
+    bars.push({ o, c, h, l });
+    price = c;
+  }
+  const lo = Math.min(...bars.map(b => b.l)) - 18;
+  const hi = Math.max(...bars.map(b => b.h)) + 18;
+  const step = (W - P.l - P.r) / bars.length;
+  const cx = i => P.l + (i + 0.5) * step;
+  const y = v => P.t + (hi - v) / (hi - lo) * (H - P.t - P.b);
+
+  let out = '';
+  for (let g = 0; g < 5; g++) {
+    const v = lo + (hi - lo) * (g / 4);
+    out += `<line class="grid" x1="${P.l}" y1="${y(v).toFixed(1)}" x2="${W - P.r}" y2="${y(v).toFixed(1)}"/>`;
+    out += `<text class="axis" x="${W - P.r + 8}" y="${(y(v) + 3.5).toFixed(1)}">${v.toFixed(0)}</text>`;
+  }
+  const bw = Math.max(2, step * 0.56);
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i];
+    const up = b.c >= b.o;
+    const col = up ? 'var(--up)' : 'var(--down)';
+    out += `<line x1="${cx(i).toFixed(1)}" y1="${y(b.h).toFixed(1)}" x2="${cx(i).toFixed(1)}" y2="${y(b.l).toFixed(1)}" stroke="${col}" stroke-width="1" opacity=".8"/>`;
+    const top = y(Math.max(b.o, b.c));
+    const hgt = Math.max(1, Math.abs(y(b.o) - y(b.c)));
+    out += `<rect x="${(cx(i) - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" fill="${col}" opacity=".85" rx="1"/>`;
+  }
+  const pts = [];
+  for (let i = 0; i < bars.length; i++) {
+    const t = i / (bars.length - 1);
+    const v = 3860 + 520 * t - 300 * t * t + Math.sin(t * 6) * 40;
+    pts.push(`${cx(i).toFixed(1)},${y(v).toFixed(1)}`);
+  }
+  out += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linejoin="round" style="filter:drop-shadow(0 0 8px rgba(255,196,107,.55))"/>`;
+  const last = bars[bars.length - 1].c;
+  const ly = y(last);
+  out += `<line x1="${P.l}" y1="${ly.toFixed(1)}" x2="${W - P.r}" y2="${ly.toFixed(1)}" stroke="var(--mint)" stroke-width="1" stroke-dasharray="4 6" opacity=".5"/>`;
+  out += `<rect x="${P.l + 6}" y="${(ly - 9).toFixed(1)}" width="66" height="17" rx="4" fill="rgba(8,18,32,.85)" stroke="rgba(116,242,207,.35)"/>`;
+  out += `<text class="ptag" x="${P.l + 12}" y="${(ly + 3.6).toFixed(1)}">${last.toFixed(2)}</text>`;
+  svg.innerHTML = out;
+})();
+</script>
+</body>
+</html>

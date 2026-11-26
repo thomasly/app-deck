@@ -1,0 +1,8 @@
+node_modules/
+data/presets.json
+data/watchlist.json
+data/*.tmp
+*.log
+deploy/logs/
+deploy/nginx/logs/
+deploy/nginx/temp/
