@@ -1,6 +1,8 @@
 /* 自选看板：列表（分时缩略图 + 当日涨跌）+ 详情（分时 / 日线 / 周线 / 月线） */
 
 import { moveItem } from './order.mjs';
+import { presetRange, slicePoints } from './timeRange.mjs';
+import { axisTimes } from './session.mjs';
 
 const $ = (id) => document.getElementById(id);
 const $grid = $('grid');
@@ -17,6 +19,11 @@ const $dPrice = $('d-price');
 const $dChg = $('d-chg');
 const $dMeta = $('d-meta');
 const $tabSeg = $('tab-seg');
+const $minuteRange = $('minute-range');
+const $minutePresets = $('minute-presets');
+const $mFrom = $('m-from');
+const $mTo = $('m-to');
+const $mHint = $('m-hint');
 
 const TONE_UP = '#ff5d6c';
 const TONE_DOWN = '#35d39a';
@@ -25,6 +32,7 @@ const LINE_GRID = '#1b2534';
 const LINE_AXIS = '#1c2635';
 
 const state = {
+  minuteRange: { from: '', to: '', preset: 'all' },   // 分时图的 x 轴范围
   items: [],
   quotes: new Map(),        // secid -> 分时数据
   cards: new Map(),         // secid -> { root, ...dom }
@@ -63,6 +71,14 @@ async function getJSON(url) {
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || '请求失败');
   return data;
+}
+
+/* ---------------- 分时时间轴 ---------------- */
+
+/* ---------------- 分时的时间轴 ---------------- */
+
+function axisTimesFor(q) {
+  return axisTimes(q?.symbol?.market, (q?.points ?? []).map((p) => p.time));
 }
 
 /* ---------------- 列表 ---------------- */
@@ -246,25 +262,30 @@ function renderList() {
   $listNote.textContent = defaultNote();
 }
 
-function sparkPath(points, preClose) {
+function sparkPath(points, preClose, axis) {
   const w = 240;
   const h = 52;
   const pad = 3;
-  if (!points.length) return '';
+  if (!points.length) return null;
+  const times = axis && axis.length ? axis : points.map((p) => p.time);
+  const slot = new Map(times.map((time, i) => [time, i]));
+  const maxSlot = Math.max(1, times.length - 1);
   const prices = points.map((p) => p.price);
   const lo = Math.min(...prices, preClose ?? Infinity);
   const hi = Math.max(...prices, preClose ?? -Infinity);
   const span = hi - lo || Math.abs(hi) * 0.01 || 1;
-  const x = (i) => (i / (points.length - 1)) * w;
+  const x = (time) => ((slot.get(time) ?? 0) / maxSlot) * w;
   const y = (v) => pad + ((hi - v) / span) * (h - pad * 2);
-  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(2)},${y(p.price).toFixed(2)}`).join('');
-  const area = `${line}L${w},${h}L0,${h}Z`;
+  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.time).toFixed(2)},${y(p.price).toFixed(2)}`).join('');
+  const lastX = x(points[points.length - 1].time);
+  const area = `${line}L${lastX.toFixed(2)},${h}L0,${h}Z`;
   return { line, area, baseY: Number.isFinite(preClose) ? y(preClose) : null };
 }
 
 function paintSpark(card, q) {
   const up = q.last >= q.preClose;
-  const geo = sparkPath(q.points, q.preClose);
+  const axis = axisTimesFor(q);
+  const geo = sparkPath(q.points, q.preClose, axis);
   if (!geo) return;
   const svg = card.spark;
   svg.innerHTML = '';
@@ -391,22 +412,52 @@ function baseTooltip() {
   };
 }
 
-function minuteOption(q) {
+/** 挑刻度：优先整点/半点，相邻至少隔开一段，避免午休两端重叠 */
+function pickLabelTimes(times) {
+  const picked = [];
+  let lastIndex = -99;
+  times.forEach((time, index) => {
+    const onHalfHour = /:(00|30)$/.test(time);
+    if (!onHalfHour) return;
+    if (index - lastIndex < 12) return;
+    picked.push(time);
+    lastIndex = index;
+  });
+  // 短区间只靠整点会只剩一个刻度，这时按比例摊开
+  if (picked.length < 3) {
+    picked.length = 0;
+    const step = Math.max(1, Math.ceil(times.length / 6));
+    for (let i = 0; i < times.length; i += step) picked.push(times[i]);
+    picked.push(times[times.length - 1]);
+  }
+  // 左端也标一个，方便知道窗口从哪开始
+  if (picked[0] !== times[0]) picked.unshift(times[0]);
+  return new Set(picked);
+}
+
+function minuteOption(q, points) {
   const d = decimalsOf(q);
-  const times = q.points.map((p) => p.time);
-  const prices = q.points.map((p) => p.price);
-  const avgs = q.points.map((p) => p.avg);
-  const preClose = Number(q.preClose) || prices[0];
-  const last = prices[prices.length - 1];
-  const lo = Math.min(...prices, preClose);
-  const hi = Math.max(...prices, preClose);
+  const { from, to } = state.minuteRange;
+  const axis = axisTimesFor(q).filter((t) => (!from || t >= from) && (!to || t <= to));
+  const byTime = new Map(points.map((p) => [p.time, p]));
+  const times = axis.length ? axis : points.map((p) => p.time);
+  const priceAt = (t) => (byTime.has(t) ? byTime.get(t).price : null);
+  const avgAt = (t) => (byTime.has(t) ? byTime.get(t).avg : null);
+  const prices = times.map(priceAt);
+  const avgs = times.map(avgAt);
+  const real = points.map((p) => p.price).filter((v) => Number.isFinite(v));
+  const preClose = Number(q.preClose) || real[0] || 0;
+  const last = real.length ? real[real.length - 1] : preClose;
+  const lo = Math.min(...real, preClose);
+  const hi = Math.max(...real, preClose);
   const pad = (hi - lo) * 0.18 || Math.abs(preClose) * 0.002 || 1;
   const up = last >= preClose;
   const color = up ? TONE_UP : TONE_DOWN;
   const area = up ? 'rgba(255,93,108,.10)' : 'rgba(53,211,154,.10)';
-  const step = Math.max(0, Math.ceil(times.length / 7) - 1);
+  const labelTimes = pickLabelTimes(times);
   // 指数口径下东财的 f58 不是真正的均价（会来回跳），跳得厉害就不画这条线
-  const avgOk = avgs.every((v, i) => i === 0 || Math.abs(v - avgs[i - 1]) <= Math.abs(preClose) * 0.003);
+  const avgSeq = points.map((p) => p.avg).filter((v) => Number.isFinite(v));
+  const avgOk = avgSeq.every((v, i) => i === 0 || Math.abs(v - avgSeq[i - 1]) <= Math.abs(preClose) * 0.003);
   return {
     animation: false,
     grid: { left: 20, right: 64, top: 18, bottom: 30 },
@@ -415,7 +466,7 @@ function minuteOption(q) {
       formatter: (params) => {
         const list = Array.isArray(params) ? params : [params];
         const i = list[0]?.dataIndex ?? 0;
-        const p = q.points[i];
+        const p = byTime.get(times[i]);
         if (!p) return '';
         const diff = p.price - preClose;
         return [
@@ -432,7 +483,7 @@ function minuteOption(q) {
       boundaryGap: false,
       axisLine: { lineStyle: { color: LINE_AXIS } },
       axisTick: { show: false },
-      axisLabel: { color: TONE_MUTED, fontSize: 11, hideOverlap: true, interval: step },
+      axisLabel: { color: TONE_MUTED, fontSize: 11, interval: 0, formatter: (v) => (labelTimes.has(v) ? v : '') },
       splitLine: { show: false },
     },
     yAxis: {
@@ -453,6 +504,7 @@ function minuteOption(q) {
         type: 'line',
         data: prices,
         showSymbol: false,
+        connectNulls: false,
         lineStyle: { width: 1.6, color },
         areaStyle: { color: area },
         z: 3,
@@ -470,6 +522,7 @@ function minuteOption(q) {
             type: 'line',
             data: avgs,
             showSymbol: false,
+            connectNulls: false,
             lineStyle: { width: 1, color: 'rgba(255,181,71,.85)' },
             z: 2,
           }]
@@ -617,6 +670,7 @@ function klineOption(k, period) {
 
 async function renderChart() {
   if (!state.detail) return;
+  $minuteRange.hidden = state.tab !== 'minute';
   const { secid } = state.detail;
   const chart = ensureChart();
   $chartHint.hidden = true;
@@ -633,8 +687,21 @@ async function renderChart() {
         return;
       }
     }
+    const all = Array.isArray(q.points) ? q.points : [];
+    if (!state.minuteRange.from || !state.minuteRange.to) {
+      const axis = axisTimesFor(q).map((time) => ({ time }));
+      state.minuteRange = { ...presetRange(axis, 'all'), preset: 'all' };
+    }
+    let points = slicePoints(all, state.minuteRange.from, state.minuteRange.to);
+    if (!points.length) {
+      points = all;
+      setMinuteHint('这个区间里没有分时数据，先按全天显示', true);
+    } else {
+      setMinuteHint(`${points[0].time}–${points[points.length - 1].time} · ${points.length} 个点`);
+    }
+    syncMinuteRangeUi(q);
     chart.clear();
-    chart.setOption(minuteOption(q), true);
+    chart.setOption(minuteOption(q, points), true);
     renderDetailMeta(q);
     return;
   }
@@ -656,6 +723,39 @@ async function renderChart() {
   chart.clear();
   chart.setOption(klineOption(k, state.tab), true);
   $dMeta.textContent = `${k.periodLabel} · ${k.count} 根 · ${k.from} 至 ${k.to}`;
+}
+
+function setMinuteHint(text, isError = false) {
+  $mHint.textContent = text;
+  $mHint.classList.toggle('error', Boolean(isError));
+}
+
+/** 把当前范围同步到输入框和快捷按钮上 */
+function syncMinuteRangeUi(q) {
+  const points = q?.points ?? [];
+  const { from, to, preset } = state.minuteRange;
+  $mFrom.value = from || points[0]?.time || '';
+  $mTo.value = to || points[points.length - 1]?.time || '';
+  for (const b of $minutePresets.querySelectorAll('button')) {
+    b.classList.toggle('on', b.dataset.span === preset);
+  }
+}
+
+function applyMinuteRange() {
+  const q = state.detail && state.quotes.get(state.detail.secid);
+  if (!q) return;
+  const from = $mFrom.value || q.points[0]?.time || '';
+  const to = $mTo.value || q.points[q.points.length - 1]?.time || '';
+  if (from > to) {
+    setMinuteHint('起点比终点晚，换一下顺序', true);
+    return;
+  }
+  if (!slicePoints(q.points, from, to).length) {
+    setMinuteHint('这个区间里没有数据', true);
+    return;
+  }
+  state.minuteRange = { from, to, preset: '' };
+  renderChart();
 }
 
 function renderDetailMeta(q) {
@@ -690,6 +790,7 @@ async function openDetail(secid) {
   const item = state.items.find((it) => it.secid === secid) || { secid, code: '', name: '' };
   state.detail = { secid, item };
   state.tab = 'minute';
+  state.minuteRange = { from: '', to: '', preset: 'all' };
   for (const btn of $tabSeg.querySelectorAll('button')) btn.classList.toggle('on', btn.dataset.tab === 'minute');
   showView('detail');
   document.title = `${item.name || item.code || '详情'} · 自选`;
@@ -819,6 +920,26 @@ function bind() {
     state.tab = btn.dataset.tab;
     renderChart();
   });
+  $minutePresets.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-span]');
+    if (!btn) return;
+    const q = state.detail && state.quotes.get(state.detail.secid);
+    if (!q) return;
+    // 「最后1小时」按已经走出来的数据算；上午/下午/全天按整段交易时间算
+    const base = btn.dataset.span === 'tail' ? q.points : axisTimesFor(q).map((time) => ({ time }));
+    const range = presetRange(base, btn.dataset.span, 60);
+    state.minuteRange = { ...range, preset: btn.dataset.span };
+    renderChart();
+  });
+  $('m-apply').addEventListener('click', applyMinuteRange);
+  for (const input of [$mFrom, $mTo]) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyMinuteRange();
+      }
+    });
+  }
   $addInput.addEventListener('input', () => {
     const q = $addInput.value.trim();
     if (searchTimer) clearTimeout(searchTimer);

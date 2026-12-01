@@ -57,6 +57,19 @@
           <button type="button" data-tab="month">月线</button>
         </div>
       </div>
+      <div class="range-row" id="minute-range" hidden>
+        <span class="range-label">分时范围</span>
+        <div class="range-quick" id="minute-presets" role="group" aria-label="分时范围预设">
+          <button type="button" data-span="all" class="on">全天</button>
+          <button type="button" data-span="am">上午</button>
+          <button type="button" data-span="pm">下午</button>
+          <button type="button" data-span="tail">最后1小时</button>
+        </div>
+        <label class="time-field"><span>从</span><input id="m-from" type="time" step="60"></label>
+        <label class="time-field"><span>到</span><input id="m-to" type="time" step="60"></label>
+        <button class="btn ghost small" id="m-apply" type="button">应用</button>
+        <span class="range-hint" id="m-hint"></span>
+      </div>
       <div class="chart-card">
         <div id="chart" class="chart"></div>
         <div class="chart-hint" id="chart-hint" hidden></div>
