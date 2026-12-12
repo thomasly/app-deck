@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { handleKline, handleSuggest, handleTrends } from './lib/quotes.mjs';
 import { makePresetStore, sanitizePresetInput, summarizePreset } from './lib/presetStore.mjs';
 import { makeWatchStore, sanitizeWatchInput } from './lib/watchStore.mjs';
+import { createBondStockStore } from './lib/bondstock.mjs';
 import { SITE, findApp, isValidAppId, listApps, renderHome, resolveAppAsset } from './lib/apps.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,8 @@ const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const presetStore = makePresetStore(path.join(DATA_DIR, 'presets.json'));
 const watchStore = makeWatchStore(path.join(DATA_DIR, 'watchlist.json'));
+// 股债对照的行情存档：启动时读一次，过期就在后台补
+const bondStore = createBondStockStore({ dataDir: DATA_DIR });
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -184,6 +187,15 @@ export function createServer() {
       if (pathname === '/api/suggest') return sendJSON(res, 200, await handleSuggest(url.searchParams));
       if (pathname === '/api/health') return sendJSON(res, 200, { ok: true, uptime: process.uptime(), apps: listApps().length });
       if (pathname === '/api/apps') return sendJSON(res, 200, { ok: true, site: SITE, apps: listApps() });
+      if (pathname === '/api/bondstock') return sendJSON(res, 200, await bondStore.read());
+      if (pathname === '/api/bondstock/refresh') {
+        if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: '这个接口只接受 POST' });
+        // 默认增量：只补最近 45 天，几秒钟就好；?full=1 才整段重抓（约 2 分钟）
+        const full = url.searchParams.get('full') === '1';
+        const task = bondStore.refresh({ force: full });
+        task.catch(() => {});
+        return sendJSON(res, 202, { ok: true, started: true, full });
+      }
       if (pathname.startsWith('/api/presets')) return await handlePresets(req, res, url);
       if (pathname.startsWith('/api/watchlist')) return await handleWatchlist(req, res, url);
 
@@ -218,4 +230,15 @@ if (isMain) {
   createServer().listen(PORT, HOST, () => {
     console.log(`应用台已启动：http://${HOST}:${PORT}（${listApps().length} 个 APP，数据目录 ${DATA_DIR}）`);
   });
+  // 股债对照：启动时读存档，过期就后台补一轮；之后每 3 小时兜底检查（没人开页面也能更新）
+  bondStore
+    .load()
+    .then(() => {
+      if (bondStore.isStale()) bondStore.refresh().catch(() => {});
+    })
+    .catch(() => {});
+  const timer = setInterval(() => {
+    if (bondStore.isStale() && !bondStore.refreshing) bondStore.refresh().catch(() => {});
+  }, 3 * 3600 * 1000);
+  timer.unref?.();
 }

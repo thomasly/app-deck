@@ -6,3 +6,4 @@ data/*.tmp
 deploy/logs/
 deploy/nginx/logs/
 deploy/nginx/temp/
+data/bondstock.json

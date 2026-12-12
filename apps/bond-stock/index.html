@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>股债对照 · 应用台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f6f2e8'/%3E%3Cpath d='M7 23 L13 13 L19 18 L26 8' fill='none' stroke='%23b23b2c' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M7 26 L26 22' fill='none' stroke='%232b6b64' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div class="wrap">
+  <div class="head">
+    <a class="back-link" href="/">← 应用台</a>
+    <div class="grow">
+      <h1>股债对照</h1>
+      <p class="sub">中国 / 美国 · 股票价格与债券价格的长周期对照　<span id="asof"></span><span id="fresh" class="fresh"></span></p>
+    </div>
+    <button class="ghost" id="btnRefresh">刷新数据</button>
+    <button class="ghost" id="btnSave">存为图片</button>
+    <button class="ghost" id="btnReset">重置视图</button>
+  </div>
+
+  <div class="bar">
+    <div class="seg" id="tabSeg">
+      <button data-tab="cn" class="on">中国</button>
+      <button data-tab="us">美国</button>
+      <button data-tab="cmp">中美对比</button>
+    </div>
+    <div class="seg small" id="rangeSeg">
+      <button data-range="all" class="on">全部</button>
+      <button data-range="10y">近10年</button>
+      <button data-range="5y">近5年</button>
+      <button data-range="3y">近3年</button>
+      <button data-range="1y">近1年</button>
+    </div>
+    <div class="sp"></div>
+    <div class="dates">
+      <span>起</span><input type="date" id="dFrom"/><span>止</span><input type="date" id="dTo"/>
+    </div>
+  </div>
+
+  <div class="bar2">
+    <label class="chk"><input type="checkbox" id="optLog" checked/> 对数坐标</label>
+    <label class="chk"><input type="checkbox" id="optInvY"/> 收益率轴反向</label>
+    <label class="chk"><input type="checkbox" id="optScaleAll"/> 各走各的标尺</label>
+    <label class="chk"><input type="checkbox" id="optEvents" checked/> 关键事件</label>
+    <span class="sp"></span>
+    <label class="chk" id="wrapStock">股票标的 <select id="selStock"></select></label>
+    <label class="chk" id="wrapBond">债券标的 <select id="selBond"></select></label>
+  </div>
+
+  <section class="stats" id="stats"></section>
+  <div id="charts"></div>
+
+  <section class="notes">
+    <b>怎么读这张图</b><br/>
+    · 主图把每条线都换算成「窗口首日 = 100」，看的是相对涨跌，不是绝对点位。<b>勾上「各走各的标尺」</b>后每条线各自铺满纵向空间，用来比对涨跌的节奏（什么时候拐头、谁先动），但纵向高度不再可比。<br/>
+    · <b>债券口径</b>：中国用上证国债指数（票息计入指数，长期缓慢抬升）；美国默认用<b>合成指数</b>——拿财政部每日 10 年期收益率，按「面值 100 的平价国债」逐日折算票息 + 价格变动累乘而成，所以能和标普500 一样从 1990-01-02 开始。2002-07 以后与真实 ETF 对照，日收益相关 0.96；合成指数久期固定 10 年，IEF 约 7.5 年，因此长期年化比 IEF 高约 0.8 个百分点。想看真实 ETF 就在下拉框里切 IEF / TLT（2002 年起）。股票两边都是<b>价格指数，不含股息</b>。<br/>
+    · <b>股债比</b> = 股票价格 ÷ 债券价格，比值上行说明股票这段跑赢债券；再对照右侧「历史分位」，可以看出当下股票相对债券是贵还是便宜。<br/>
+    · <b>滚动相关性</b>用两者日涨跌幅算，正数表示同涨同跌，负数表示「跷跷板」。把美国拉到 1990 年以后看，这个关系并不稳定：1990-1999 是 <b>+0.27</b>（同向，通胀和加息主导），2000-2019 转为 −0.33 / −0.45（衰退恐慌主导，债能对冲股票），2022 年以后又回到 +0.08。中国全区间只有 −0.06，2020 年以后才稳定在 −0.19 一带。<br/>
+    · <b>对数坐标</b>默认打开：纵向同样的高度 = 同样的百分比涨跌，长周期才不会被早期的小数字压扁；想看绝对点数就取消勾选。<br/>
+    · 鼠标移上去看读数；滚轮缩放、按住拖动平移、双击复位。<br/>
+    <br/>
+    <b>数据来源</b><span id="srcs"></span>
+  </section>
+</div>
+
+<div class="tip" id="tip"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
